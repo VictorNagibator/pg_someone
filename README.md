@@ -1,5 +1,7 @@
 # pg_someone
 
+[![tests](https://github.com/VictorNagibator/pg_someone/actions/workflows/tests.yml/badge.svg)](https://github.com/VictorNagibator/pg_someone/actions/workflows/tests.yml)
+
 *There is someone else in your database*
 
 `pg_someone` is a PostgreSQL 19 extension that slowly makes itself known.
@@ -91,3 +93,7 @@ It is a joke, not malware:
 ```sh
 make check-local
 ```
+
+## License
+
+[PostgreSQL License](LICENSE). Copyright (c) 2026, Viktor Donskoi.
