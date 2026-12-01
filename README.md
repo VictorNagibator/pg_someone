@@ -1,6 +1,7 @@
 # pg_someone
 
 [![tests](https://github.com/VictorNagibator/pg_someone/actions/workflows/tests.yml/badge.svg)](https://github.com/VictorNagibator/pg_someone/actions/workflows/tests.yml)
+[![PGXN version](https://badge.fury.io/pg/pg_someone.svg)](https://pgxn.org/dist/pg_someone/)
 
 *There is someone else in your database*
 
@@ -112,7 +113,8 @@ CI runs both on PostgreSQL 14 – 19.
 ## Releasing
 
 1. Bump the version in `META.json`, `pg_someone.control`, `PG_MODULE_MAGIC_EXT` in `src/pg_someone.c`, add `sql/pg_someone--<old>--<new>.sql`, update `CHANGELOG.md` (`make check-version` checks they agree).
-2. Push a tag `v<version>`: the `release` workflow uploads the bundle to PGXN and creates a GitHub release. It needs the `PGXN_USERNAME` and `PGXN_PASSWORD` repository secrets.
+2. Optionally write `release-notes/v<version>.md` — the GitHub release description (otherwise the version's `CHANGELOG.md` section is used).
+3. Push a tag `v<version>`: the `release` workflow uploads the bundle to PGXN and creates a GitHub release. It needs the `PGXN_USERNAME` and `PGXN_PASSWORD` repository secrets.
 
 `make dist` builds the same zip locally.
 
