@@ -1,0 +1,43 @@
+name: release
+
+# Push a tag like v0.1.0 to publish that version on PGXN and GitHub.
+# Needs repository secrets PGXN_USERNAME and PGXN_PASSWORD.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Release on PGXN and GitHub
+    runs-on: ubuntu-24.04
+    container: pgxn/pgxn-tools
+    env:
+      PGXN_USERNAME: ${{ secrets.PGXN_USERNAME }}
+      PGXN_PASSWORD: ${{ secrets.PGXN_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Tag matches META.json
+        run: |
+          meta=$(sed -n 's/^   "version": "\(.*\)",/\1/p' META.json)
+          test "v$meta" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME but META.json says $meta"; exit 1; }
+          make check-version PG_CONFIG=true
+
+      - name: Bundle
+        id: bundle
+        run: pgxn-bundle
+
+      - name: Release on PGXN
+        run: pgxn-release
+
+      - name: Release on GitHub
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.bundle.outputs.bundle }}
+          body: See [CHANGELOG.md](https://github.com/VictorNagibator/pg_someone/blob/main/CHANGELOG.md).
