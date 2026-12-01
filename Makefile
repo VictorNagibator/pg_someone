@@ -23,22 +23,30 @@ PG_CONFIG ?= pg_config
 
 # PostgreSQL 19.0 made post_parse_analyze_hook's JumbleState const; early
 # 19devel snapshots did not. Same PG_VERSION_NUM, so ask the header.
-ifneq ($(shell grep -c 'const JumbleState' $(shell $(PG_CONFIG) --includedir-server)/parser/analyze.h),0)
+ifneq ($(shell grep -sc 'const JumbleState' $(shell $(PG_CONFIG) --includedir-server)/parser/analyze.h),0)
 PG_CPPFLAGS += -DSOMEONE_CONST_JSTATE
 endif
 
 PGXS := $(shell $(PG_CONFIG) --pgxs)
 include $(PGXS)
 
-$(OBJS): src/pg_someone.h
+$(OBJS): src/pg_someone.h src/compat.h
 
 # Install into ./stage (no root needed) and write test/stage.conf, which points
 # a server at it.
+# extension_control_path only exists since PostgreSQL 18; before that, run
+# `make install` first and stage.conf stays empty.
 STAGE = $(CURDIR)/stage
+ifeq ($(shell test "$(MAJORVERSION)" -ge 18 2>/dev/null && echo y),y)
 stage: all
 	$(MAKE) install DESTDIR=$(STAGE)
 	echo "dynamic_library_path = '$(STAGE)$(pkglibdir):\$$libdir'" > test/stage.conf
 	echo "extension_control_path = '$(STAGE)$(datadir):\$$system'" >> test/stage.conf
+else
+stage: all
+	@echo "PostgreSQL $(MAJORVERSION): no extension_control_path, testing the installed copy (make install first)"
+	: > test/stage.conf
+endif
 
 # `make check-local`: regression suite against a throwaway instance.
 check-local: stage
@@ -51,3 +59,4 @@ check-upgrade: stage
 .PHONY: stage check-local check-upgrade
 
 EXTRA_CLEAN = stage test/stage.conf test/results test/log test/regression.diffs test/regression.out tmp_regress
+

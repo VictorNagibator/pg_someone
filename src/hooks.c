@@ -11,6 +11,7 @@
  */
 #include "pg_someone.h"
 
+#include "access/transam.h"
 #include "access/xact.h"
 #include "catalog/namespace.h"
 #include "catalog/pg_class.h"
@@ -32,12 +33,6 @@ static ExecutorFinish_hook_type prev_ExecutorFinish = NULL;
 static ExecutorEnd_hook_type prev_ExecutorEnd = NULL;
 static ProcessUtility_hook_type prev_ProcessUtility = NULL;
 static emit_log_hook_type prev_emit_log_hook = NULL;
-
-#ifdef SOMEONE_CONST_JSTATE
-typedef const JumbleState SomeoneJumbleState;
-#else
-typedef JumbleState SomeoneJumbleState;
-#endif
 
 static int	nesting = 0;
 
@@ -144,7 +139,7 @@ note_visits(Query *query)
 			if (name == NULL)
 				break;
 			name = (char *) quote_identifier(name);
-			switch (pg_prng_uint64_range(&someone_rng, 0, lengthof(visit_lines) - 1))
+			switch (someone_rng_range(&someone_rng, 0, lengthof(visit_lines) - 1))
 			{
 				case 0:
 					someone_sayf(NULL, visit_lines[0], v->count, ordinal_suffix(v->count), name);
@@ -291,15 +286,15 @@ someone_post_parse_analyze(ParseState *pstate, Query *query, SomeoneJumbleState 
 }
 
 static void
-someone_ExecutorRun(QueryDesc *queryDesc, ScanDirection direction, uint64 count)
+someone_ExecutorRun(SOMEONE_EXECRUN_PARAMS)
 {
 	nesting++;
 	PG_TRY();
 	{
 		if (prev_ExecutorRun)
-			prev_ExecutorRun(queryDesc, direction, count);
+			prev_ExecutorRun(SOMEONE_EXECRUN_ARGS);
 		else
-			standard_ExecutorRun(queryDesc, direction, count);
+			standard_ExecutorRun(SOMEONE_EXECRUN_ARGS);
 	}
 	PG_FINALLY();
 	{
@@ -440,7 +435,7 @@ refuse_if_attached(Node *parsetree)
 					errdetail("i live there."),
 					errhint("SELECT someone.apologize();"));
 
-		switch (pg_prng_uint64_range(&someone_rng, 0, 2))
+		switch (someone_rng_range(&someone_rng, 0, 2))
 		{
 			case 0:
 				ereport(ERROR,

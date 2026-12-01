@@ -13,7 +13,11 @@
 #include "storage/proc.h"
 #include "utils/guc.h"
 
+#ifdef PG_MODULE_MAGIC_EXT
 PG_MODULE_MAGIC_EXT(.name = "pg_someone", .version = "0.1.0");
+#else
+PG_MODULE_MAGIC;
+#endif
 
 int			someone_intensity = 1;
 bool		someone_allow_rewrite = false;
@@ -26,16 +30,19 @@ bool		someone_phantom = true;
 char	   *someone_phantom_database = NULL;
 
 SomeoneSession someone;
-pg_prng_state someone_rng;
+SomeoneRng	someone_rng;
 bool		someone_busy = false;
 
 static void
 reseed(void)
 {
+	uint64		seed;
+
 	if (someone_seed != 0)
-		pg_prng_seed(&someone_rng, (uint64) someone_seed);
-	else if (!pg_prng_strong_seed(&someone_rng))
-		pg_prng_seed(&someone_rng, (uint64) MyProcPid ^ (uint64) GetCurrentTimestamp());
+		seed = (uint64) someone_seed;
+	else if (!pg_strong_random(&seed, sizeof(seed)))
+		seed = (uint64) MyProcPid ^ (uint64) GetCurrentTimestamp();
+	someone_rng_seed(&someone_rng, seed);
 }
 
 static void
@@ -166,7 +173,7 @@ someone_allowed_here(void)
 {
 	if (someone_intensity <= 0 || someone_busy)
 		return false;
-	if (!AmRegularBackendProcess() || IsParallelWorker() || IsBinaryUpgrade)
+	if (MyBackendType != B_BACKEND || IsParallelWorker() || IsBinaryUpgrade)
 		return false;
 	if (someone_only_interactive &&
 		(application_name == NULL || strncmp(application_name, "psql", 4) != 0))
@@ -194,10 +201,10 @@ someone_active(void)
 		return false;
 
 	/* Only haunt databases that invited it. Checked once per transaction. */
-	if (MyProc->vxid.lxid != checked_lxid)
+	if (SOMEONE_MY_LXID() != checked_lxid)
 	{
 		installed = OidIsValid(get_extension_oid("pg_someone", true));
-		checked_lxid = MyProc->vxid.lxid;
+		checked_lxid = SOMEONE_MY_LXID();
 	}
 	return installed;
 }
@@ -287,5 +294,5 @@ someone_chance(void)
 bool
 someone_roll(double p)
 {
-	return pg_prng_double(&someone_rng) < p;
+	return someone_rng_double(&someone_rng) < p;
 }

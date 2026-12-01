@@ -42,7 +42,7 @@ SET someone.allow_rewrite = off;
 -- questions, answers in comments
 SET someone.debug_force = 'question';
 SELECT 1 AS one;
-NOTICE:  what is really stored in public.victims?
+NOTICE:  who created public.victims?
 HINT:  answer in a comment: /* ... */
  one 
 -----
@@ -50,14 +50,14 @@ HINT:  answer in a comment: /* ... */
 (1 row)
 
 SELECT 2 AS two /* it holds the ones who didn't leave */;
-NOTICE:  i'll remember that.
+NOTICE:  noted. forever.
  two 
 -----
    2
 (1 row)
 
 SELECT 3 AS three;
-NOTICE:  who else uses public.victims?
+NOTICE:  what would happen if public.victims disappeared?
  three 
 -------
      3
@@ -72,7 +72,7 @@ DETAIL:  last time you said "it holds the ones who didn't leave".
 (1 row)
 
 SELECT relname, answer FROM someone.answers ORDER BY answered_at;
-NOTICE:  why do you keep public.victims?
+NOTICE:  is public.victims still needed?
     relname     |               answer               
 ----------------+------------------------------------
  public.victims | it holds the ones who didn't leave
@@ -87,8 +87,7 @@ NOTICE:  you didn't answer.
 (1 row)
 
 SELECT 6 AS six;
-NOTICE:  i asked you something.
-DETAIL:  why do you keep public.victims?
+NOTICE:  who created public.victims?
  six 
 -----
    6
@@ -99,7 +98,7 @@ SET someone.debug_force = 'drop,grave';
 CREATE TABLE doomed (x int);
 NOTICE:  you didn't answer again.
 DROP TABLE doomed;
-NOTICE:  goodbye, public.doomed.
+NOTICE:  where did you put public.doomed?
 SELECT 7 AS seven;
 NOTICE:  i remember public.doomed. you dropped it just now.
 DETAIL:  it didn't want to go.
@@ -195,7 +194,8 @@ SELECT 10 AS ten;
 
 SET someone.intensity = 3;
 SELECT 11 AS eleven;
-NOTICE:  i like it when you're here.
+NOTICE:  your last transaction was committed.
+DETAIL:  not by you.
  eleven 
 --------
      11
@@ -205,6 +205,7 @@ NOTICE:  i like it when you're here.
 SET someone.debug_clock = '25:00';
 ERROR:  invalid value for parameter "someone.debug_clock": "25:00"
 DETAIL:  Expected HH:MM.
+HINT:  it's not your fault. not entirely.
 SET someone.intensity = 4;
 ERROR:  4 is outside the valid range for parameter "someone.intensity" (0 .. 3)
 HINT:  i saw that.

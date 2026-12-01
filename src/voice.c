@@ -13,7 +13,7 @@
 const char *
 someone_pick(const char *const *lines, int n)
 {
-	return lines[pg_prng_uint64_range(&someone_rng, 0, n - 1)];
+	return lines[someone_rng_range(&someone_rng, 0, n - 1)];
 }
 
 static double

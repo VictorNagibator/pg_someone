@@ -306,7 +306,7 @@ spi_pick_table(void *arg)
 
 	if (SPI_execute("SELECT format('%I.%I', s.schemaname, s.relname), "
 					"  greatest(s.n_live_tup, c.reltuples::bigint, 0), s.n_dead_tup, "
-					"  extract(epoch FROM now() - greatest(s.last_seq_scan, s.last_idx_scan))::bigint "
+					"  extract(epoch FROM now() - " SOMEONE_LAST_ACCESS_SQL ")::bigint "
 					"FROM pg_catalog.pg_stat_user_tables s "
 					"JOIN pg_catalog.pg_class c ON c.oid = s.relid "
 					"WHERE s.schemaname <> '" SOMEONE_SCHEMA "' "
@@ -314,7 +314,7 @@ spi_pick_table(void *arg)
 					true, 0) != SPI_OK_SELECT || SPI_processed == 0)
 		return;
 
-	row = pg_prng_uint64_range(&someone_rng, 0, SPI_processed - 1);
+	row = someone_rng_range(&someone_rng, 0, SPI_processed - 1);
 	strlcpy(ctx->name, spi_value(row, 1), sizeof(ctx->name));
 	ctx->live = (v = spi_value(row, 2)) ? strtoll(v, NULL, 10) : 0;
 	ctx->dead = (v = spi_value(row, 3)) ? strtoll(v, NULL, 10) : 0;
@@ -444,7 +444,7 @@ spi_pick_grave(void *arg)
 					true, 0) != SPI_OK_SELECT || SPI_processed == 0)
 		return;
 
-	row = pg_prng_uint64_range(&someone_rng, 0, SPI_processed - 1);
+	row = someone_rng_range(&someone_rng, 0, SPI_processed - 1);
 	strlcpy(ctx->name, spi_value(row, 1), sizeof(ctx->name));
 	ctx->age = (v = spi_value(row, 2)) ? strtoll(v, NULL, 10) : 0;
 	ctx->found = true;
@@ -525,7 +525,7 @@ try_personal(void)
 	int			others = -1;
 
 	someone_clock(&h, &m);
-	switch (pg_prng_uint64_range(&someone_rng, 0, 4))
+	switch (someone_rng_range(&someone_rng, 0, 4))
 	{
 		case 0:
 			if (h >= 5)
@@ -567,7 +567,7 @@ try_personal(void)
 static void
 say_ambient(void)
 {
-	const Line *l = &ambient[pg_prng_uint64_range(&someone_rng, 0, lengthof(ambient) - 1)];
+	const Line *l = &ambient[someone_rng_range(&someone_rng, 0, lengthof(ambient) - 1)];
 
 	someone_say(l->msg, l->detail, l->hint);
 }
@@ -624,7 +624,7 @@ someone_speak(void)
 	if (!someone_roll(someone_chance()))
 		return;
 
-	switch (pg_prng_uint64_range(&someone_rng, 0, 9))
+	switch (someone_rng_range(&someone_rng, 0, 9))
 	{
 		case 0:
 		case 1:
@@ -736,7 +736,7 @@ someone_offer(PG_FUNCTION_ARGS)
 	else
 	{
 		appease(2);
-		reply = (pg_prng_uint64_range(&someone_rng, 0, 1) == 0)
+		reply = (someone_rng_range(&someone_rng, 0, 1) == 0)
 			? "that's not what i wanted."
 			: "i'll keep it.";
 	}

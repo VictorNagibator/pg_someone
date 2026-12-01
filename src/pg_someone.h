@@ -6,7 +6,7 @@
 
 #include "postgres.h"
 
-#include "common/pg_prng.h"
+#include "compat.h"
 #include "nodes/pg_list.h"
 #include "utils/timestamp.h"
 
@@ -57,8 +57,44 @@ typedef struct SomeoneSession
 	bool		permit_drop;	/* forgiven: the next refused DROP may pass */
 } SomeoneSession;
 
+/* splitmix64: small, fast, and the same on every PostgreSQL version. */
+typedef struct SomeoneRng
+{
+	uint64		state;
+} SomeoneRng;
+
+static inline uint64
+someone_rng_next(SomeoneRng *rng)
+{
+	uint64		z = (rng->state += UINT64CONST(0x9E3779B97F4A7C15));
+
+	z = (z ^ (z >> 30)) * UINT64CONST(0xBF58476D1CE4E5B9);
+	z = (z ^ (z >> 27)) * UINT64CONST(0x94D049BB133111EB);
+	return z ^ (z >> 31);
+}
+
+static inline void
+someone_rng_seed(SomeoneRng *rng, uint64 seed)
+{
+	rng->state = seed;
+}
+
+/* Uniform in [0, 1). */
+static inline double
+someone_rng_double(SomeoneRng *rng)
+{
+	return (someone_rng_next(rng) >> 11) * (1.0 / (double) (UINT64CONST(1) << 53));
+}
+
+/* Uniform in [lo, hi]; the modulo bias is irrelevant at these sizes. */
+static inline uint64
+someone_rng_range(SomeoneRng *rng, uint64 lo, uint64 hi)
+{
+	return lo + someone_rng_next(rng) % (hi - lo + 1);
+}
+
 extern SomeoneSession someone;
-extern pg_prng_state someone_rng;
+extern SomeoneRng someone_rng;
 extern bool someone_busy;		/* we are running our own SPI */
 
 /* pg_someone.c */

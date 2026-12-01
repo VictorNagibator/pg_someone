@@ -2,7 +2,8 @@
  * phantom.c — the session nobody opened.
  *
  * A background worker that sits in pg_stat_activity, connected to
- * someone.phantom_database, waiting on wait event "Extension: Watching",
+ * someone.phantom_database, waiting on wait event "Extension: Watching"
+ * ("Extension: Extension" before PostgreSQL 17),
  * and "running" queries that do not exist. Terminate it and it comes back
  * a minute later.
  *
@@ -65,7 +66,7 @@ someone_phantom_register(void)
 void
 someone_phantom_main(Datum main_arg)
 {
-	pg_prng_state rng;
+	SomeoneRng rng;
 	uint32		watching;
 
 	/* Belt and braces: never haunt a pg_upgrade. Exit 0 = don't restart. */
@@ -79,19 +80,23 @@ someone_phantom_main(Datum main_arg)
 	BackgroundWorkerInitializeConnection(someone_phantom_database, NULL, 0);
 	pgstat_report_appname("someone");
 
+#if PG_VERSION_NUM >= 170000
 	watching = WaitEventExtensionNew("Watching");
-	pg_prng_seed(&rng, (uint64) MyProcPid ^ (uint64) GetCurrentTimestamp());
+#else
+	watching = PG_WAIT_EXTENSION;
+#endif
+	someone_rng_seed(&rng, (uint64) MyProcPid ^ (uint64) GetCurrentTimestamp());
 
 	for (;;)
 	{
 		const PhantomLine *line;
 		long		delay_ms;
 
-		line = &phantom_lines[pg_prng_uint64_range(&rng, 0, lengthof(phantom_lines) - 1)];
+		line = &phantom_lines[someone_rng_range(&rng, 0, lengthof(phantom_lines) - 1)];
 		pgstat_report_activity(line->state, line->text);
 
 		/* Between 7 and 90 seconds: long enough to be seen, short enough to change. */
-		delay_ms = (long) pg_prng_uint64_range(&rng, 7000, 90000);
+		delay_ms = (long) someone_rng_range(&rng, 7000, 90000);
 
 		(void) WaitLatch(MyLatch, WL_LATCH_SET | WL_TIMEOUT | WL_EXIT_ON_PM_DEATH,
 						 delay_ms, watching);

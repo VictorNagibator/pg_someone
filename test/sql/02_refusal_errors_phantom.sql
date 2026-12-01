@@ -52,7 +52,7 @@ SELECT * FROM nowhere;
 SELECT nope FROM pg_class;
 SELECT 1 / 0;
 -- an existing hint is left alone
-SELECT relnam FROM pg_class;
+SELECT relnamespac FROM pg_class;
 -- and nothing happens when it's gone
 SET someone.intensity = 0;
 SELEC 2;
@@ -63,10 +63,10 @@ DO $$
 BEGIN
     FOR i IN 1 .. 100 LOOP
         EXIT WHEN EXISTS (SELECT 1 FROM pg_stat_activity
-                          WHERE backend_type = 'someone' AND wait_event = 'Watching');
+                          WHERE backend_type = 'someone' AND wait_event_type = 'Extension');
         PERFORM pg_sleep(0.1);
     END LOOP;
 END $$;
-SELECT backend_type, application_name, datname, wait_event_type, wait_event,
+SELECT backend_type, application_name, datname, wait_event_type,
        query <> '' AS doing_something
 FROM pg_stat_activity WHERE backend_type = 'someone';

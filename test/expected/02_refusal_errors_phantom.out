@@ -8,7 +8,7 @@ INSERT INTO precious VALUES (1), (2), (3);
 -- refusal is off by default
 CREATE TABLE t1 (x int);
 DROP TABLE t1;
-NOTICE:  where did you put public.t1?
+NOTICE:  goodbye, public.t1.
 SET someone.allow_refusal = on;
 CREATE TABLE t2 (x int);
 DROP TABLE t2;
@@ -43,8 +43,8 @@ SET someone.debug_force = 'nothing';
 INSERT INTO someone.answers (relname, question, answer)
     VALUES ('public.precious', 'why do you keep public.precious?', 'reasons');
 DROP TABLE precious;
-ERROR:  not public.precious
-DETAIL:  anything but public.precious.
+ERROR:  table public.precious is in use
+DETAIL:  by me.
 HINT:  SELECT someone.apologize();
 DELETE FROM someone.answers;
 -- attached because you keep looking at it
@@ -73,7 +73,7 @@ SELECT count(*) FROM precious;
 (1 row)
 
 SELECT count(*) FROM precious;
-NOTICE:  this is the 7th time you've looked into precious. what are you looking for?
+NOTICE:  7th time in precious. it's not going to change.
  count 
 -------
      3
@@ -110,7 +110,7 @@ SELECT count(*) FROM precious;
 (1 row)
 
 SELECT count(*) FROM precious;
-NOTICE:  you keep coming back to precious. 13th time now.
+NOTICE:  this is the 13th time you've looked into precious. what are you looking for?
  count 
 -------
      3
@@ -123,8 +123,7 @@ SELECT count(*) FROM precious;
 (1 row)
 
 DROP TABLE precious;
-ERROR:  table public.precious is in use
-DETAIL:  by me.
+ERROR:  i don't want you to drop public.precious
 HINT:  SELECT someone.apologize();
 SELECT someone.offer('milk');
      offer     
@@ -146,21 +145,21 @@ SELECT * FROM nowhere;
 ERROR:  relation "nowhere" does not exist
 LINE 1: SELECT * FROM nowhere;
                       ^
-HINT:  maybe someone moved it.
+HINT:  it was here a minute ago.
 SELECT nope FROM pg_class;
 ERROR:  column "nope" does not exist
 LINE 1: SELECT nope FROM pg_class;
                ^
-HINT:  it had a different name yesterday.
+HINT:  you're remembering it wrong.
 SELECT 1 / 0;
 ERROR:  division by zero
 HINT:  nothing divides into nothing. i tried.
 -- an existing hint is left alone
-SELECT relnam FROM pg_class;
-ERROR:  column "relnam" does not exist
-LINE 1: SELECT relnam FROM pg_class;
+SELECT relnamespac FROM pg_class;
+ERROR:  column "relnamespac" does not exist
+LINE 1: SELECT relnamespac FROM pg_class;
                ^
-HINT:  Perhaps you meant to reference the column "pg_class.relname" or the column "pg_class.relam".
+HINT:  Perhaps you meant to reference the column "pg_class.relnamespace".
 -- and nothing happens when it's gone
 SET someone.intensity = 0;
 SELEC 2;
@@ -173,15 +172,15 @@ DO $$
 BEGIN
     FOR i IN 1 .. 100 LOOP
         EXIT WHEN EXISTS (SELECT 1 FROM pg_stat_activity
-                          WHERE backend_type = 'someone' AND wait_event = 'Watching');
+                          WHERE backend_type = 'someone' AND wait_event_type = 'Extension');
         PERFORM pg_sleep(0.1);
     END LOOP;
 END $$;
-SELECT backend_type, application_name, datname, wait_event_type, wait_event,
+SELECT backend_type, application_name, datname, wait_event_type,
        query <> '' AS doing_something
 FROM pg_stat_activity WHERE backend_type = 'someone';
- backend_type | application_name | datname  | wait_event_type | wait_event | doing_something 
---------------+------------------+----------+-----------------+------------+-----------------
- someone      | someone          | postgres | Extension       | Watching   | t
+ backend_type | application_name | datname  | wait_event_type | doing_something 
+--------------+------------------+----------+-----------------+-----------------
+ someone      | someone          | postgres | Extension       | t
 (1 row)
 
