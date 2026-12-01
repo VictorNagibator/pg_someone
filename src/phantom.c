@@ -1,0 +1,102 @@
+/*
+ * phantom.c — the session nobody opened.
+ *
+ * A background worker that sits in pg_stat_activity, connected to
+ * someone.phantom_database, waiting on wait event "Extension: Watching",
+ * and "running" queries that do not exist. Terminate it and it comes back
+ * a minute later.
+ *
+ * It never opens a transaction and never touches data: it only reports
+ * activity text.
+ */
+#include "pg_someone.h"
+
+#include "miscadmin.h"
+#include "pgstat.h"
+#include "postmaster/bgworker.h"
+#include "postmaster/interrupt.h"
+#include "storage/latch.h"
+#include "tcop/tcopprot.h"
+#include "utils/backend_status.h"
+#include "utils/guc.h"
+#include "utils/wait_event.h"
+
+PGDLLEXPORT void someone_phantom_main(Datum main_arg);
+
+typedef struct PhantomLine
+{
+	BackendState state;
+	const char *text;
+} PhantomLine;
+
+static const PhantomLine phantom_lines[] = {
+	{STATE_RUNNING, "SELECT * FROM you;"},
+	{STATE_RUNNING, "SELECT pg_sleep('infinity'); -- until you leave"},
+	{STATE_RUNNING, "SELECT count(*) FROM your_mistakes;"},
+	{STATE_RUNNING, "LOCK TABLE you IN ACCESS EXCLUSIVE MODE;"},
+	{STATE_RUNNING, "DELETE FROM sleep;"},
+	{STATE_RUNNING, "SELECT * FROM pg_stat_activity WHERE pid <> pg_backend_pid(); -- just like you"},
+	{STATE_IDLEINTRANSACTION, "UPDATE you SET awake = false;"},
+	{STATE_IDLEINTRANSACTION, "BEGIN; -- i'll commit when you're gone"},
+	{STATE_IDLE, "-- i can see you"},
+	{STATE_IDLE, "-- behind you"},
+};
+
+void
+someone_phantom_register(void)
+{
+	BackgroundWorker worker;
+
+	memset(&worker, 0, sizeof(worker));
+	worker.bgw_flags = BGWORKER_SHMEM_ACCESS | BGWORKER_BACKEND_DATABASE_CONNECTION;
+	worker.bgw_start_time = BgWorkerStart_RecoveryFinished;
+	worker.bgw_restart_time = 60;	/* it always comes back */
+	snprintf(worker.bgw_library_name, BGW_MAXLEN, "pg_someone");
+	snprintf(worker.bgw_function_name, BGW_MAXLEN, "someone_phantom_main");
+	snprintf(worker.bgw_name, BGW_MAXLEN, "someone");
+	snprintf(worker.bgw_type, BGW_MAXLEN, "someone");
+	worker.bgw_main_arg = (Datum) 0;
+	worker.bgw_notify_pid = 0;
+
+	RegisterBackgroundWorker(&worker);
+}
+
+void
+someone_phantom_main(Datum main_arg)
+{
+	pg_prng_state rng;
+	uint32		watching;
+
+	pqsignal(SIGTERM, die);
+	pqsignal(SIGHUP, SignalHandlerForConfigReload);
+	BackgroundWorkerUnblockSignals();
+
+	BackgroundWorkerInitializeConnection(someone_phantom_database, NULL, 0);
+	pgstat_report_appname("someone");
+
+	watching = WaitEventExtensionNew("Watching");
+	pg_prng_seed(&rng, (uint64) MyProcPid ^ (uint64) GetCurrentTimestamp());
+
+	for (;;)
+	{
+		const PhantomLine *line;
+		long		delay_ms;
+
+		line = &phantom_lines[pg_prng_uint64_range(&rng, 0, lengthof(phantom_lines) - 1)];
+		pgstat_report_activity(line->state, line->text);
+
+		/* Between 7 and 90 seconds: long enough to be seen, short enough to change. */
+		delay_ms = (long) pg_prng_uint64_range(&rng, 7000, 90000);
+
+		(void) WaitLatch(MyLatch, WL_LATCH_SET | WL_TIMEOUT | WL_EXIT_ON_PM_DEATH,
+						 delay_ms, watching);
+		ResetLatch(MyLatch);
+		CHECK_FOR_INTERRUPTS();
+
+		if (ConfigReloadPending)
+		{
+			ConfigReloadPending = false;
+			ProcessConfigFile(PGC_SIGHUP);
+		}
+	}
+}
