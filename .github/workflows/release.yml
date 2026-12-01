@@ -36,8 +36,20 @@ jobs:
       - name: Release on PGXN
         run: pgxn-release
 
+      # release-notes/<tag>.md if present, otherwise that version's CHANGELOG section.
+      - name: Release notes
+        run: |
+          f="release-notes/$GITHUB_REF_NAME.md"
+          if [ -f "$f" ]; then
+            cp "$f" notes.md
+          else
+            awk -v v="[${GITHUB_REF_NAME#v}]" 'index($0, "## " v) == 1 {p = 1; next} /^## \[/ {p = 0} p' CHANGELOG.md > notes.md
+            test -s notes.md || { echo "no notes for $GITHUB_REF_NAME"; exit 1; }
+          fi
+
       - name: Release on GitHub
         uses: softprops/action-gh-release@v2
         with:
+          name: pg_someone ${{ github.ref_name }}
           files: ${{ steps.bundle.outputs.bundle }}
-          body: See [CHANGELOG.md](https://github.com/VictorNagibator/pg_someone/blob/main/CHANGELOG.md).
+          body_path: notes.md
