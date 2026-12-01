@@ -1,0 +1,55 @@
+-- answers and offerings are private to each user; graves are shared
+CREATE EXTENSION IF NOT EXISTS pg_someone;
+NOTICE:  extension "pg_someone" already exists, skipping
+SET someone.intensity = 0;
+INSERT INTO someone.answers (relname, question, answer)
+    VALUES ('public.secret', 'why do you keep public.secret?', 'superuser business');
+INSERT INTO someone.graves (relname) VALUES ('public.shared_grave');
+CREATE ROLE someone_alice;
+SET ROLE someone_alice;
+SELECT count(*) AS visible_answers FROM someone.answers;
+ visible_answers 
+-----------------
+               0
+(1 row)
+
+INSERT INTO someone.answers (relname, question, answer) VALUES ('public.t', 'q', 'mine');
+SELECT relname, answer FROM someone.answers;
+ relname  | answer 
+----------+--------
+ public.t | mine
+(1 row)
+
+-- can't put words in someone else's mouth
+INSERT INTO someone.answers (relname, question, answer, answered_by)
+    VALUES ('public.t', 'q', 'not mine', 'postgres');
+ERROR:  new row violates row-level security policy for table "answers"
+SELECT someone.offer('a coin') IS NOT NULL AS offered;
+ offered 
+---------
+ t
+(1 row)
+
+SELECT item FROM someone.offerings;
+  item  
+--------
+ a coin
+(1 row)
+
+SELECT relname FROM someone.graves WHERE relname = 'public.shared_grave';
+       relname       
+---------------------
+ public.shared_grave
+(1 row)
+
+RESET ROLE;
+SELECT answered_by = 'someone_alice' AS alice, answer FROM someone.answers ORDER BY answered_at;
+ alice |       answer       
+-------+--------------------
+ f     | superuser business
+ t     | mine
+(2 rows)
+
+DELETE FROM someone.answers WHERE answered_by = 'someone_alice';
+DELETE FROM someone.offerings WHERE offered_by = 'someone_alice';
+DROP ROLE someone_alice;

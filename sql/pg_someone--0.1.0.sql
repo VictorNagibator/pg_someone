@@ -27,6 +27,14 @@ SELECT pg_catalog.pg_extension_config_dump('@extschema@.graves', '');
 SELECT pg_catalog.pg_extension_config_dump('@extschema@.answers', '');
 SELECT pg_catalog.pg_extension_config_dump('@extschema@.offerings', '');
 
+-- What you told it and what you gave it is between the two of you.
+ALTER TABLE @extschema@.answers ENABLE ROW LEVEL SECURITY;
+CREATE POLICY only_yours ON @extschema@.answers
+    USING (answered_by = current_user) WITH CHECK (answered_by = current_user);
+ALTER TABLE @extschema@.offerings ENABLE ROW LEVEL SECURITY;
+CREATE POLICY only_yours ON @extschema@.offerings
+    USING (offered_by = current_user) WITH CHECK (offered_by = current_user);
+
 GRANT USAGE ON SCHEMA @extschema@ TO PUBLIC;
 GRANT SELECT, INSERT ON @extschema@.graves, @extschema@.answers, @extschema@.offerings TO PUBLIC;
 
