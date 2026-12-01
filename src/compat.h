@@ -13,6 +13,11 @@
 #define SOMEONE_MY_LXID() (MyProc->lxid)
 #endif
 
+/* fmgr.h declares _PG_init only since PG16. */
+#if PG_VERSION_NUM < 160000
+extern PGDLLEXPORT void _PG_init(void);
+#endif
+
 /* PG15 renamed EmitWarningsOnPlaceholders. */
 #if PG_VERSION_NUM < 150000
 #define MarkGUCPrefixReserved(prefix) EmitWarningsOnPlaceholders(prefix)
