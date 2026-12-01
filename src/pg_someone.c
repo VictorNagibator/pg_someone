@@ -146,7 +146,12 @@ _PG_init(void)
 
 	someone_install_hooks();
 
-	if (process_shared_preload_libraries_in_progress && someone_phantom)
+	/*
+	 * Not during pg_upgrade: it drops and recreates the "postgres" database,
+	 * which fails while anyone (even a phantom) is connected to it.
+	 */
+	if (process_shared_preload_libraries_in_progress && someone_phantom &&
+		!IsBinaryUpgrade)
 		someone_phantom_register();
 }
 

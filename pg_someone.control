@@ -1,6 +1,6 @@
 # pg_someone extension
 comment = 'there is someone else in your database'
 default_version = '0.1.0'
-module_pathname = '$libdir/pg_someone'
+module_pathname = 'pg_someone'
 schema = someone
 relocatable = false

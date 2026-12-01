@@ -7,7 +7,7 @@
  * a minute later.
  *
  * It never opens a transaction and never touches data: it only reports
- * activity text.
+ * activity text. It stays away from pg_upgrade (binary-upgrade mode).
  */
 #include "pg_someone.h"
 
@@ -15,6 +15,7 @@
 #include "pgstat.h"
 #include "postmaster/bgworker.h"
 #include "postmaster/interrupt.h"
+#include "storage/ipc.h"
 #include "storage/latch.h"
 #include "tcop/tcopprot.h"
 #include "utils/backend_status.h"
@@ -66,6 +67,10 @@ someone_phantom_main(Datum main_arg)
 {
 	pg_prng_state rng;
 	uint32		watching;
+
+	/* Belt and braces: never haunt a pg_upgrade. Exit 0 = don't restart. */
+	if (IsBinaryUpgrade)
+		proc_exit(0);
 
 	pqsignal(SIGTERM, die);
 	pqsignal(SIGHUP, SignalHandlerForConfigReload);

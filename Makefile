@@ -32,14 +32,22 @@ include $(PGXS)
 
 $(OBJS): src/pg_someone.h
 
-# `make check-local`: install into ./stage (no root needed) and run the
-# regression suite against a throwaway instance that loads it from there.
+# Install into ./stage (no root needed) and write test/stage.conf, which points
+# a server at it.
 STAGE = $(CURDIR)/stage
-check-local: all
+stage: all
 	$(MAKE) install DESTDIR=$(STAGE)
 	echo "dynamic_library_path = '$(STAGE)$(pkglibdir):\$$libdir'" > test/stage.conf
 	echo "extension_control_path = '$(STAGE)$(datadir):\$$system'" >> test/stage.conf
+
+# `make check-local`: regression suite against a throwaway instance.
+check-local: stage
 	$(MAKE) installcheck
-.PHONY: check-local
+
+# `make check-upgrade`: pg_upgrade between two throwaway clusters.
+check-upgrade: stage
+	test/upgrade.sh '$(PG_CONFIG)' test/stage.conf
+
+.PHONY: stage check-local check-upgrade
 
 EXTRA_CLEAN = stage test/stage.conf test/results test/log test/regression.diffs test/regression.out tmp_regress
