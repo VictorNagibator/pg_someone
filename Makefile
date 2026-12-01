@@ -20,6 +20,13 @@ REGRESS_OPTS = --inputdir=test --outputdir=test \
 	--encoding=UTF8 --no-locale
 
 PG_CONFIG ?= pg_config
+
+# PostgreSQL 19.0 made post_parse_analyze_hook's JumbleState const; early
+# 19devel snapshots did not. Same PG_VERSION_NUM, so ask the header.
+ifneq ($(shell grep -c 'const JumbleState' $(shell $(PG_CONFIG) --includedir-server)/parser/analyze.h),0)
+PG_CPPFLAGS += -DSOMEONE_CONST_JSTATE
+endif
+
 PGXS := $(shell $(PG_CONFIG) --pgxs)
 include $(PGXS)
 

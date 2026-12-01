@@ -33,6 +33,12 @@ static ExecutorEnd_hook_type prev_ExecutorEnd = NULL;
 static ProcessUtility_hook_type prev_ProcessUtility = NULL;
 static emit_log_hook_type prev_emit_log_hook = NULL;
 
+#ifdef SOMEONE_CONST_JSTATE
+typedef const JumbleState SomeoneJumbleState;
+#else
+typedef JumbleState SomeoneJumbleState;
+#endif
+
 static int	nesting = 0;
 
 /* ---------------------------------------------------------------------
@@ -261,7 +267,7 @@ maybe_rewrite(Query *query)
  * ------------------------------------------------------------------- */
 
 static void
-someone_post_parse_analyze(ParseState *pstate, Query *query, JumbleState *jstate)
+someone_post_parse_analyze(ParseState *pstate, Query *query, SomeoneJumbleState *jstate)
 {
 	if (prev_post_parse_analyze)
 		prev_post_parse_analyze(pstate, query, jstate);
