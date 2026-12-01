@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pg: ["19"]
+        pg: ["14", "15", "16", "17", "18", "19"]
     env:
       PG_CONFIG: /usr/lib/postgresql/${{ matrix.pg }}/bin/pg_config
     steps:
@@ -24,11 +24,22 @@ jobs:
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y postgresql-${{ matrix.pg }} postgresql-server-dev-${{ matrix.pg }}
 
+      - name: Check version consistency
+        run: make check-version
+
       - name: Build
         run: make COPT=-Werror
 
+      # Before PostgreSQL 18 there is no extension_control_path, so the tests
+      # use the installed copy.
+      - name: Install
+        run: sudo make install PG_CONFIG=$PG_CONFIG
+
       - name: Regression tests
         run: make check-local COPT=-Werror
+
+      - name: pg_upgrade test
+        run: make check-upgrade COPT=-Werror
 
       - name: Show failures
         if: failure()
