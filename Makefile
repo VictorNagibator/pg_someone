@@ -1,0 +1,38 @@
+# pg_someone — PGXS build
+MODULE_big = pg_someone
+OBJS = \
+	src/pg_someone.o \
+	src/hooks.o \
+	src/voice.o \
+	src/memory.o \
+	src/phantom.o
+
+EXTENSION = pg_someone
+DATA = $(wildcard sql/pg_someone--*.sql)
+PGFILEDESC = "pg_someone - there is someone else in your database"
+
+# pg_regress starts its own throwaway instance with the module preloaded.
+REGRESS = $(patsubst test/sql/%.sql,%,$(sort $(wildcard test/sql/*.sql)))
+REGRESS_OPTS = --inputdir=test --outputdir=test \
+	--temp-instance=tmp_regress \
+	--temp-config=test/regress.conf \
+	--temp-config=test/stage.conf \
+	--encoding=UTF8 --no-locale
+
+PG_CONFIG ?= pg_config
+PGXS := $(shell $(PG_CONFIG) --pgxs)
+include $(PGXS)
+
+$(OBJS): src/pg_someone.h
+
+# `make check-local`: install into ./stage (no root needed) and run the
+# regression suite against a throwaway instance that loads it from there.
+STAGE = $(CURDIR)/stage
+check-local: all
+	$(MAKE) install DESTDIR=$(STAGE)
+	echo "dynamic_library_path = '$(STAGE)$(pkglibdir):\$$libdir'" > test/stage.conf
+	echo "extension_control_path = '$(STAGE)$(datadir):\$$system'" >> test/stage.conf
+	$(MAKE) installcheck
+.PHONY: check-local
+
+EXTRA_CLEAN = stage test/stage.conf test/results test/log test/regression.diffs test/regression.out tmp_regress
