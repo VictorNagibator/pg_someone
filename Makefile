@@ -58,5 +58,23 @@ check-upgrade: stage
 
 .PHONY: stage check-local check-upgrade
 
-EXTRA_CLEAN = stage test/stage.conf test/results test/log test/regression.diffs test/regression.out tmp_regress
+EXTRA_CLEAN = $(EXTENSION)-*.zip stage test/stage.conf test/results test/log test/regression.diffs test/regression.out tmp_regress
 
+# Release archive for PGXN and GitHub: make dist -> pg_someone-X.Y.Z.zip
+# Built from the committed tree (git archive), so commit before running it.
+DIST_VERSION = $(shell sed -n 's/^   "version": "\(.*\)",/\1/p' META.json)
+dist:
+	git archive --format zip --prefix=$(EXTENSION)-$(DIST_VERSION)/ \
+		-o $(EXTENSION)-$(DIST_VERSION).zip HEAD
+.PHONY: dist
+
+# The version lives in three places; keep them in sync.
+check-version:
+	@test "$(DIST_VERSION)" = "$$(sed -n "s/^default_version = '\(.*\)'/\1/p" $(EXTENSION).control)" || \
+		{ echo "META.json and $(EXTENSION).control disagree on the version"; exit 1; }
+	@test -f sql/$(EXTENSION)--$(DIST_VERSION).sql || \
+		{ echo "sql/$(EXTENSION)--$(DIST_VERSION).sql is missing"; exit 1; }
+	@grep -q '\.version = "$(DIST_VERSION)"' src/pg_someone.c || \
+		{ echo "PG_MODULE_MAGIC_EXT version in src/pg_someone.c is not $(DIST_VERSION)"; exit 1; }
+	@echo "version $(DIST_VERSION) is consistent"
+.PHONY: check-version

@@ -1,0 +1,51 @@
+{
+   "name": "pg_someone",
+   "abstract": "There is someone else in your database",
+   "description": "A strange, slightly frightening PostgreSQL extension. It whispers through NOTICEs, comments on your tables, asks questions and reads answers from your SQL comments, remembers the tables you dropped, adds its own hints to your errors, can refuse to let go of tables it is attached to, and keeps a phantom session in pg_stat_activity.",
+   "version": "0.1.0",
+   "maintainer": [
+      "Viktor Donskoi"
+   ],
+   "license": "postgresql",
+   "provides": {
+      "pg_someone": {
+         "abstract": "There is someone else in your database",
+         "file": "sql/pg_someone--0.1.0.sql",
+         "docfile": "README.md",
+         "version": "0.1.0"
+      }
+   },
+   "prereqs": {
+      "runtime": {
+         "requires": {
+            "PostgreSQL": "14.0.0"
+         }
+      }
+   },
+   "resources": {
+      "homepage": "https://github.com/VictorNagibator/pg_someone",
+      "bugtracker": {
+         "web": "https://github.com/VictorNagibator/pg_someone/issues"
+      },
+      "repository": {
+         "url": "https://github.com/VictorNagibator/pg_someone.git",
+         "web": "https://github.com/VictorNagibator/pg_someone",
+         "type": "git"
+      }
+   },
+   "generated_by": "Viktor Donskoi",
+   "tags": [
+      "fun",
+      "horror",
+      "game",
+      "notice",
+      "hooks",
+      "background worker",
+      "pg_stat_activity"
+   ],
+   "release_status": "stable",
+   "meta-spec": {
+      "version": "1.0.0",
+      "url": "https://pgxn.org/meta/spec.txt"
+   }
+}
