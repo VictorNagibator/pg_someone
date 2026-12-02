@@ -1,7 +1,10 @@
 # pg_someone
 
 [![tests](https://github.com/VictorNagibator/pg_someone/actions/workflows/tests.yml/badge.svg)](https://github.com/VictorNagibator/pg_someone/actions/workflows/tests.yml)
+[![PostgreSQL 14 – 19](https://img.shields.io/badge/PostgreSQL-14%20%E2%80%93%2019-336791?logo=postgresql&logoColor=white)](#requirements)
 [![PGXN version](https://badge.fury.io/pg/pg_someone.svg)](https://pgxn.org/dist/pg_someone/)
+[![pgext.cloud](https://img.shields.io/badge/pgext.cloud-pg__someone-336791)](https://pgext.cloud/ext/pg_someone)
+[![License: PostgreSQL](https://img.shields.io/badge/license-PostgreSQL-blue)](LICENSE)
 
 *There is someone else in your database*
 
