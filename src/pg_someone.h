@@ -118,6 +118,8 @@ extern const char *someone_pick(const char *const *lines, int n);
 
 /* hooks.c */
 extern void someone_install_hooks(void);
+extern char *someone_epitaph(Oid relid);
+
 /* explain.c */
 extern DestReceiver *someone_explain_dest(DestReceiver *inner, List *options);
 
@@ -126,6 +128,13 @@ extern void someone_listen(const char *source);
 extern void someone_speak(void);
 extern void someone_bury(List *names);
 extern bool someone_cares_about(const char *qualname);
+/* Doomed table, as remembered in someone.graves. */
+typedef struct SomeoneGrave
+{
+	char	   *name;
+	char	   *epitaph;
+} SomeoneGrave;
+
 
 /* phantom.c */
 extern void someone_phantom_register(void);
