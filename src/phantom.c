@@ -34,6 +34,8 @@ typedef struct PhantomLine
 
 static const PhantomLine phantom_lines[] = {
 	{STATE_RUNNING, "SELECT * FROM you;"},
+	{STATE_RUNNING, "SELECT * FROM someone.you;"},
+	{STATE_IDLEINTRANSACTION, "INSERT INTO someone.diary(entry) VALUES ('still awake.');"},
 	{STATE_RUNNING, "SELECT pg_sleep('infinity'); -- until you leave"},
 	{STATE_RUNNING, "SELECT count(*) FROM your_mistakes;"},
 	{STATE_RUNNING, "LOCK TABLE you IN ACCESS EXCLUSIVE MODE;"},
