@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [0.2.0] — unreleased
+## [0.2.0] — 2026-12-08
 
 ### Added
 - `SELECT * FROM someone.you;` — the query the phantom has been running now works: what it knows about you (first meeting, sessions, queries, errors, favourite table, usual hour, what you told it and gave it). Backed by `someone.sightings`, one row per session, and `someone.session()`.
