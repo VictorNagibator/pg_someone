@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] — unreleased
+
+### Added
+- `SELECT * FROM someone.you;` — the query the phantom has been running now works: what it knows about you (first meeting, sessions, queries, errors, favourite table, usual hour, what you told it and gave it). Backed by `someone.sightings`, one row per session, and `someone.session()`.
+- `EXPLAIN` (text format) sometimes shows one more node: `Someone Scan on you`.
+- `someone.diary`: at most one entry a day about what you did.
+- Returns and pauses: it notices how long you were away, between sessions and within one.
+- It notices repeated `ROLLBACK`s, other sessions connecting and leaving, `VACUUM` / `VACUUM FULL` / `ANALYZE`.
+- Special days: Friday the 13th, Halloween, New Year's Eve and Day, February 29, and the anniversary of your first session.
+- Epitaphs for dropped tables (`someone.graves.epitaph`), used when it remembers them.
+- `someone.ask(text)`, `someone.goodbye()` (24 hours of silence) and `someone.seance()`.
+- The phantom writes to the server log now and then, and when it is terminated; `someone.phantom_log` turns that off.
+- `someone.debug_date` for tests.
+
+### Upgrading
+- `ALTER EXTENSION pg_someone UPDATE;` (`sql/pg_someone--0.1.0--0.2.0.sql`).
+
 ## [0.1.0] — 2026-12-01
 
 First release. Supports PostgreSQL 14 – 19.
@@ -21,4 +38,5 @@ First release. Supports PostgreSQL 14 – 19.
 - `someone.apologize()` and `someone.offer(text)`.
 - Row-level security: each user only sees their own answers and offerings.
 
+[0.2.0]: https://github.com/VictorNagibator/pg_someone/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/VictorNagibator/pg_someone/releases/tag/v0.1.0
