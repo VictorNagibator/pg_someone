@@ -28,6 +28,7 @@ char	   *someone_debug_clock = NULL;
 bool		someone_allow_refusal = false;
 bool		someone_phantom = true;
 char	   *someone_phantom_database = NULL;
+bool		someone_phantom_log = true;
 
 SomeoneSession someone;
 SomeoneRng	someone_rng;
@@ -144,6 +145,14 @@ _PG_init(void)
 							   "postgres",
 							   PGC_POSTMASTER, 0,
 							   NULL, NULL, NULL);
+
+	DefineCustomBoolVariable("someone.phantom_log",
+							 "Let the phantom session write to the server log.",
+							 NULL,
+							 &someone_phantom_log,
+							 true,
+							 PGC_SIGHUP, 0,
+							 NULL, NULL, NULL);
 
 	MarkGUCPrefixReserved("someone");
 

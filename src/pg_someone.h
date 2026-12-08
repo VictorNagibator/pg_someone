@@ -24,6 +24,7 @@ extern char *someone_debug_clock;
 extern bool someone_allow_refusal;
 extern bool someone_phantom;
 extern char *someone_phantom_database;
+extern bool someone_phantom_log;
 
 typedef enum AnswerState
 {
