@@ -11,6 +11,7 @@
  */
 #include "pg_someone.h"
 
+#include "access/htup_details.h"
 #include "access/transam.h"
 #include "access/xact.h"
 #include "catalog/namespace.h"
@@ -26,6 +27,7 @@
 #include "utils/lsyscache.h"
 #include "utils/memutils.h"
 #include "utils/elog.h"
+#include "utils/syscache.h"
 
 static post_parse_analyze_hook_type prev_post_parse_analyze = NULL;
 static ExecutorRun_hook_type prev_ExecutorRun = NULL;
@@ -62,6 +64,35 @@ visit_count(Oid relid)
 		return 0;
 	v = hash_search(visits, &relid, HASH_FIND, NULL);
 	return v ? v->count : 0;
+}
+
+/* What it writes on the grave of a table you are about to drop. */
+char *
+someone_epitaph(Oid relid)
+{
+	HeapTuple	tup;
+	float4		reltuples = -1;
+	int			n = visit_count(relid);
+
+	tup = SearchSysCache1(RELOID, ObjectIdGetDatum(relid));
+	if (HeapTupleIsValid(tup))
+	{
+		reltuples = ((Form_pg_class) GETSTRUCT(tup))->reltuples;
+		ReleaseSysCache(tup);
+	}
+
+	if (n >= 7)
+		return psprintf("visited %d times. never again.", n);
+	if (reltuples > 0)
+		return psprintf(someone_rng_range(&someone_rng, 0, 1) == 0
+						? "%lld rows. none of them got out."
+						: "it held %lld rows. it held on.",
+						(long long) reltuples);
+	if (reltuples == 0)
+		return pstrdup("it never held anything. it waited anyway.");
+	return pstrdup(someone_rng_range(&someone_rng, 0, 1) == 0
+				   ? "nobody counted its rows. i did."
+				   : "it didn't want to go.");
 }
 
 static const char *const visit_lines[] = {
@@ -360,15 +391,18 @@ doomed_tables(DropStmt *stmt)
 		RangeVar   *rv = makeRangeVarFromNameList(lfirst(lc));
 		Oid			relid = RangeVarGetRelid(rv, NoLock, true);
 		Oid			nsp;
+		SomeoneGrave *g;
 
 		if (!OidIsValid(relid))
 			continue;
 		nsp = get_rel_namespace(relid);
 		if (nsp == own_schema)
 			continue;
-		names = lappend(names,
-						pstrdup(quote_qualified_identifier(get_namespace_name(nsp),
-														   get_rel_name(relid))));
+		g = palloc(sizeof(SomeoneGrave));
+		g->name = pstrdup(quote_qualified_identifier(get_namespace_name(nsp),
+													 get_rel_name(relid)));
+		g->epitaph = someone_epitaph(relid);
+		names = lappend(names, g);
 	}
 	return names;
 }

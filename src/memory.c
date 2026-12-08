@@ -391,8 +391,9 @@ try_question(void)
 
 typedef struct GraveCtx
 {
-	List	   *names;			/* for bury */
+	List	   *graves;			/* for bury */
 	char		name[SOMEONE_MAX_NAME];
+	char		epitaph[256];
 	int64		age;
 	bool		found;
 } GraveCtx;
@@ -402,11 +403,31 @@ spi_bury(void *arg)
 {
 	GraveCtx   *ctx = arg;
 	ListCell   *lc;
+	Oid			types[2] = {TEXTOID, TEXTOID};
+
+	foreach(lc, ctx->graves)
+	{
+		SomeoneGrave *g = lfirst(lc);
+		Datum		v[2];
+
+		v[0] = CStringGetTextDatum(g->name);
+		v[1] = CStringGetTextDatum(g->epitaph);
+		SPI_execute_with_args("INSERT INTO someone.graves(relname, epitaph) VALUES ($1, $2)",
+							  2, types, v, NULL, false, 0);
+	}
+}
+
+/* Before ALTER EXTENSION pg_someone UPDATE: graves have no epitaphs yet. */
+static void
+spi_bury_plain(void *arg)
+{
+	GraveCtx   *ctx = arg;
+	ListCell   *lc;
 	Oid			types[1] = {TEXTOID};
 
-	foreach(lc, ctx->names)
+	foreach(lc, ctx->graves)
 	{
-		Datum		v = CStringGetTextDatum((char *) lfirst(lc));
+		Datum		v = CStringGetTextDatum(((SomeoneGrave *) lfirst(lc))->name);
 
 		SPI_execute_with_args("INSERT INTO someone.graves(relname) VALUES ($1)",
 							  1, types, &v, NULL, false, 0);
@@ -414,22 +435,23 @@ spi_bury(void *arg)
 }
 
 void
-someone_bury(List *names)
+someone_bury(List *graves)
 {
 	GraveCtx	ctx = {0};
 
-	ctx.names = names;
-	if (!XactReadOnly)
-		with_spi(spi_bury, &ctx);
+	ctx.graves = graves;
+	if (!XactReadOnly && !with_spi(spi_bury, &ctx))
+		with_spi(spi_bury_plain, &ctx);
 
 	if (someone.said)
 		return;
 	if (!someone_forced("drop") && !someone_roll(0.5))
 		return;
-	if (list_length(names) > 1)
+	if (list_length(graves) > 1)
 		someone_say("goodbye, all of you.", NULL, NULL);
 	else
-		someone_sayf(NULL, SOMEONE_PICK(goodbyes), (char *) linitial(names));
+		someone_sayf(NULL, SOMEONE_PICK(goodbyes),
+					 ((SomeoneGrave *) linitial(graves))->name);
 }
 
 static void
@@ -439,7 +461,7 @@ spi_pick_grave(void *arg)
 	uint64		row;
 	char	   *v;
 
-	if (SPI_execute("SELECT relname, extract(epoch FROM now() - dropped_at)::bigint "
+	if (SPI_execute("SELECT relname, extract(epoch FROM now() - dropped_at)::bigint, epitaph "
 					"FROM someone.graves ORDER BY dropped_at, relname LIMIT 500",
 					true, 0) != SPI_OK_SELECT || SPI_processed == 0)
 		return;
@@ -447,6 +469,8 @@ spi_pick_grave(void *arg)
 	row = someone_rng_range(&someone_rng, 0, SPI_processed - 1);
 	strlcpy(ctx->name, spi_value(row, 1), sizeof(ctx->name));
 	ctx->age = (v = spi_value(row, 2)) ? strtoll(v, NULL, 10) : 0;
+	if ((v = spi_value(row, 3)) != NULL)
+		strlcpy(ctx->epitaph, v, sizeof(ctx->epitaph));
 	ctx->found = true;
 }
 
@@ -468,7 +492,7 @@ try_grave(void)
 		format_age(&msg, g.age);
 		appendStringInfoString(&msg, " ago.");
 	}
-	someone_say(msg.data, "it didn't want to go.", NULL);
+	someone_say(msg.data, g.epitaph[0] ? g.epitaph : "it didn't want to go.", NULL);
 	return true;
 }
 
