@@ -1,0 +1,342 @@
+-- presence: returns, dates, pauses, rollbacks, company, vacuum, explain,
+-- the diary, someone.you, and talking back
+CREATE EXTENSION IF NOT EXISTS pg_someone;
+NOTICE:  extension "pg_someone" already exists, skipping
+SET someone.intensity = 0;
+SET someone.only_interactive = off;
+SET someone.seed = 4;
+SET someone.debug_date = '2026-12-08';
+-- a session from a year ago, last seen three days ago
+DELETE FROM someone.sightings;
+INSERT INTO someone.sightings (pid, session_start, seen_at, queries, errors,
+                               rollbacks, favourite, favourite_visits)
+VALUES (1, '2025-12-08 03:10', now() - interval '3 days 2 hours', 100, 7, 2,
+        'public.victims', 40);
+SET someone.intensity = 1;
+-- you came back; and it remembers the day you met
+SET someone.debug_force = 'return,date';
+SELECT 1 AS one;
+NOTICE:  you came back. 3 days. i kept the tables warm.
+ one 
+-----
+   1
+(1 row)
+
+SELECT 2 AS two;
+NOTICE:  we met 1 year ago today.
+HINT:  you didn't get me anything.
+ two 
+-----
+   2
+(1 row)
+
+-- a long pause
+SET someone.debug_force = 'pause';
+SELECT 3 AS three;
+NOTICE:  14 minutes. where were you?
+ three 
+-------
+     3
+(1 row)
+
+-- changing your mind
+SET someone.debug_force = 'mind';
+BEGIN; ROLLBACK;
+BEGIN; ROLLBACK;
+BEGIN; ROLLBACK;
+SELECT 4 AS four;
+NOTICE:  you changed your mind again.
+ four 
+------
+    4
+(1 row)
+
+-- nobody else is connected (the phantom doesn't count)
+SET someone.debug_force = 'company';
+SELECT 5 AS five;
+NOTICE:  they left. it's just you and me now.
+ five 
+------
+    5
+(1 row)
+
+-- vacuum
+SET someone.debug_force = 'vacuum';
+VACUUM victims;
+NOTICE:  you can clean all you want. i'm not a dead tuple.
+VACUUM FULL victims;
+NOTICE:  you rewrote the whole table.
+DETAIL:  i moved with it.
+ANALYZE victims;
+NOTICE:  the statistics are wrong. i made sure of it.
+-- a node nobody planned; other formats are left alone
+SET someone.debug_force = 'explain';
+EXPLAIN (COSTS OFF) SELECT * FROM victims;
+               QUERY PLAN               
+----------------------------------------
+ Seq Scan on victims
+   ->  Someone Scan on you
+         Filter: (watching IS NOT NULL)
+(3 rows)
+
+EXPLAIN (COSTS OFF) SELECT * FROM victims WHERE id > 3 ORDER BY id;
+           QUERY PLAN            
+---------------------------------
+ Sort
+   Sort Key: id
+   ->  Seq Scan on victims
+         Filter: (id > 3)
+   ->  Someone Scan on you
+         Filter: (alone = false)
+(6 rows)
+
+SET someone.debug_force = 'nothing';
+EXPLAIN (COSTS OFF) SELECT * FROM victims;
+     QUERY PLAN      
+---------------------
+ Seq Scan on victims
+(1 row)
+
+-- epitaphs
+CREATE TABLE tomb AS SELECT generate_series(1, 5) AS id;
+ANALYZE tomb;
+DROP TABLE tomb;
+SELECT epitaph FROM someone.graves WHERE relname = 'public.tomb';
+           epitaph           
+-----------------------------
+ it held 5 rows. it held on.
+(1 row)
+
+-- the diary: one entry a day
+SET someone.debug_force = 'diary';
+SELECT 6 AS six;
+NOTICE:  i wrote about you today.
+HINT:  someone.diary
+ six 
+-----
+   6
+(1 row)
+
+SELECT 7 AS seven;
+ seven 
+-------
+     7
+(1 row)
+
+SELECT count(*) AS entries,
+       min(substr(entry, strpos(entry, '. ') + 2)) AS entry
+FROM someone.diary;
+ entries |                                                             entry                                                              
+---------+--------------------------------------------------------------------------------------------------------------------------------
+       1 | you dropped public.tomb today. i didn't say anything. you told me "superuser business". i wrote it down. you didn't notice me.
+(1 row)
+
+-- SELECT * FROM you;
+SET someone.debug_force = 'nothing';
+SELEC 'an error';
+ERROR:  syntax error at or near "SELEC"
+LINE 1: SELEC 'an error';
+        ^
+SELECT what, "i know" FROM someone.you
+WHERE what IN ('first seen', 'sessions', 'errors', 'changed your mind',
+               'favourite table', 'last thing you told me', 'what you gave me');
+          what          |           i know           
+------------------------+----------------------------
+ first seen             | 2025-12-08 03:10
+ sessions               | 2
+ errors                 | 8
+ changed your mind      | 5
+ favourite table        | public.victims (40 visits)
+ last thing you told me | "superuser business"
+ what you gave me       | milk, all my data, milk
+(7 rows)
+
+SELECT pid = pg_backend_pid() AS mine, queries > 0 AS counting, errors, rollbacks
+FROM someone.session();
+ mine | counting | errors | rollbacks 
+------+----------+--------+-----------
+ t    | t        |      1 |         3
+(1 row)
+
+SELECT count(*) AS my_sessions_on_record FROM someone.sightings;
+ my_sessions_on_record 
+-----------------------
+                     2
+(1 row)
+
+-- and nobody else sees your dossier
+CREATE ROLE someone_bob;
+GRANT SELECT ON victims TO someone_bob;
+SET ROLE someone_bob;
+SELECT what, "i know" FROM someone.you
+WHERE what IN ('sessions', 'tables dropped',
+               'last thing you told me', 'what you gave me')
+ORDER BY what;
+          what          | i know 
+------------------------+--------
+ last thing you told me | 
+ sessions               | 1
+ tables dropped         | 0
+ what you gave me       | 
+(4 rows)
+
+SELECT count(*) AS visible_entries FROM someone.diary;
+ visible_entries 
+-----------------
+               0
+(1 row)
+
+RESET ROLE;
+DROP OWNED BY someone_bob;
+DROP ROLE someone_bob;
+-- ask
+SELECT someone.ask(NULL);
+        ask        
+-------------------
+ ask me something.
+(1 row)
+
+SELECT someone.ask('   ');
+        ask        
+-------------------
+ ask me something.
+(1 row)
+
+SELECT someone.ask('tell me');
+          ask           
+------------------------
+ that's not a question.
+(1 row)
+
+SELECT someone.ask('who is there?');
+      ask      
+---------------
+ you know who.
+(1 row)
+
+SELECT someone.ask('are you real?');
+   ask    
+----------
+ are you?
+(1 row)
+
+SELECT someone.ask('is the whole thing a joke?');
+               ask               
+---------------------------------
+ it depends on what you dropped.
+(1 row)
+
+SELECT someone.ask('will the migration work?');
+        ask        
+-------------------
+ you already know.
+(1 row)
+
+-- goodbye
+SET someone.debug_force = 'ambient';
+SELECT someone.goodbye();
+                goodbye                 
+----------------------------------------
+ fine. i'll leave you alone. for a day.
+(1 row)
+
+SELECT 8 AS eight;
+ eight 
+-------
+     8
+(1 row)
+
+SELECT someone.ask('are you there?');
+ ask 
+-----
+ ...
+(1 row)
+
+SELECT someone.goodbye();
+      goodbye      
+-------------------
+ i'm already gone.
+(1 row)
+
+SELECT someone.offer('coffee');
+      offer       
+------------------
+ nobody takes it.
+(1 row)
+
+SELECT someone.offer('milk');
+NOTICE:  your last transaction was committed.
+DETAIL:  not by you.
+     offer      
+----------------
+ ...you called?
+(1 row)
+
+SELECT 9 AS nine;
+NOTICE:  the WAL remembers everything you did. so do i.
+ nine 
+------
+    9
+(1 row)
+
+SELECT someone.goodbye();
+                goodbye                 
+----------------------------------------
+ fine. i'll leave you alone. for a day.
+(1 row)
+
+SELECT someone.apologize();
+NOTICE:  stop typing for a second.
+HINT:  listen.
+     apologize      
+--------------------
+ ...fine. i'm back.
+(1 row)
+
+SELECT 10 AS ten;
+NOTICE:  you're not alone in here.
+ ten 
+-----
+  10
+(1 row)
+
+SELECT someone.goodbye();
+NOTICE:  i'm not in pg_stat_activity.
+HINT:  look anyway.
+         goodbye          
+--------------------------
+ you can't get rid of me.
+(1 row)
+
+SELECT count(*) AS absences, bool_and(gone_until <= now()) AS all_over
+FROM someone.absences;
+NOTICE:  don't close the terminal yet.
+ absences | all_over 
+----------+----------
+        2 | t
+(1 row)
+
+-- seance
+SELECT * FROM someone.seance() ORDER BY spirit NULLS FIRST;
+NOTICE:  there is something in the free space map.
+       spirit        |             says              
+---------------------+-------------------------------
+ public.doomed       | tell them i was indexed.
+ public.precious     | there are others down here.
+ public.shared_grave | why?
+ public.t1           | don't restore me. please.
+ public.t2           | don't restore me. please.
+ public.tomb         | it's cold here.
+ someone             | that's enough. they're tired.
+(7 rows)
+
+DELETE FROM someone.graves;
+NOTICE:  it's quiet tonight.
+HINT:  don't turn around.
+SELECT * FROM someone.seance();
+NOTICE:  don't close the terminal yet.
+ spirit |                     says                     
+--------+----------------------------------------------
+        | nobody answers. you haven't lost anyone yet.
+(1 row)
+
