@@ -573,6 +573,11 @@ someone_ProcessUtility(PlannedStmt *pstmt, const char *queryString,
 	if (top && someone_allow_refusal && someone_active())
 		refuse_if_attached(parsetree);
 
+	if (top && IsA(parsetree, ExplainStmt) && someone_active() &&
+		(someone_forced("explain") ||
+		 (!someone_any_forced() && someone_roll(Min(0.5, someone_chance() * 3)))))
+		dest = someone_explain_dest(dest, ((ExplainStmt *) parsetree)->options);
+
 	if (top && IsA(parsetree, DropStmt) &&
 		((DropStmt *) parsetree)->removeType == OBJECT_TABLE &&
 		someone_active())

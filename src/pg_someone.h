@@ -8,6 +8,7 @@
 
 #include "compat.h"
 #include "nodes/pg_list.h"
+#include "tcop/dest.h"
 #include "utils/timestamp.h"
 
 #define SOMEONE_SCHEMA		"someone"
@@ -117,6 +118,8 @@ extern const char *someone_pick(const char *const *lines, int n);
 
 /* hooks.c */
 extern void someone_install_hooks(void);
+/* explain.c */
+extern DestReceiver *someone_explain_dest(DestReceiver *inner, List *options);
 
 /* memory.c */
 extern void someone_listen(const char *source);
