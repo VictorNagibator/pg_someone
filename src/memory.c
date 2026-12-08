@@ -77,10 +77,8 @@ static const char *const acks[] = {
  * SPI inside a subtransaction
  * ------------------------------------------------------------------- */
 
-typedef void (*spi_fn) (void *arg);
-
-static bool
-with_spi(spi_fn fn, void *arg)
+bool
+someone_with_spi(someone_spi_fn fn, void *arg)
 {
 	MemoryContext oldcxt = CurrentMemoryContext;
 	ResourceOwner oldowner = CurrentResourceOwner;
@@ -134,15 +132,19 @@ with_spi(spi_fn fn, void *arg)
 	return ok;
 }
 
+#define with_spi someone_with_spi
+#define spi_value someone_spi_value
+#define format_age someone_format_age
+
 /* Copy of column `col` of row `row` of the last SPI result, or NULL. */
-static char *
-spi_value(uint64 row, int col)
+char *
+someone_spi_value(uint64 row, int col)
 {
 	return SPI_getvalue(SPI_tuptable->vals[row], SPI_tuptable->tupdesc, col);
 }
 
-static void
-format_age(StringInfo buf, int64 secs)
+void
+someone_format_age(StringInfo buf, int64 secs)
 {
 	if (secs >= 2 * 86400)
 		appendStringInfo(buf, "%lld days", (long long) (secs / 86400));
@@ -610,6 +612,10 @@ someone_speak(void)
 	if (someone.said)
 		return;
 
+	someone_arrive();
+	if (someone_gone())
+		return;					/* it just remembered: you sent it away */
+
 	someone_clock(&h, &m);
 	if (h == 3 && m == 33 && !someone.saw_333)
 	{
@@ -631,10 +637,16 @@ someone_speak(void)
 		return;
 	}
 
+	/* Returns, pauses, dates, company... */
+	if (someone_events())
+		return;
+
 	if (someone_any_forced())
 	{
 		/* Testing: only what was asked for, deterministically. */
-		if (someone_forced("question") && !someone.question_pending)
+		if (someone_forced("diary"))
+			ok = someone_try_diary();
+		if (!ok && someone_forced("question") && !someone.question_pending)
 			ok = try_question();
 		if (!ok && someone_forced("grave"))
 			ok = try_grave();
@@ -644,6 +656,10 @@ someone_speak(void)
 			say_ambient();
 		return;
 	}
+
+	if (!someone.diary_done && someone.n_queries >= 30 && someone_roll(0.05) &&
+		someone_try_diary())
+		return;
 
 	if (!someone_roll(someone_chance()))
 		return;
@@ -690,6 +706,12 @@ Datum
 someone_apologize(PG_FUNCTION_ARGS)
 {
 	const char *reply;
+
+	if (someone_gone())
+	{
+		someone_come_back();
+		PG_RETURN_TEXT_P(cstring_to_text("...fine. i'm back."));
+	}
 
 	someone.unanswered = 0;
 	someone.apologies++;
@@ -740,10 +762,22 @@ someone_offer(PG_FUNCTION_ARGS)
 	if (item[0] == '\0')
 		PG_RETURN_TEXT_P(cstring_to_text("that's nothing."));
 
+	lower = asc_tolower(item, strlen(item));
+
+	/* Nobody is here to take it. Except for milk. */
+	if (someone_gone())
+	{
+		if (!strstr(lower, "milk"))
+			PG_RETURN_TEXT_P(cstring_to_text("nobody takes it."));
+		someone_come_back();
+		if (!XactReadOnly)
+			with_spi(spi_offering, item);
+		PG_RETURN_TEXT_P(cstring_to_text("...you called?"));
+	}
+
 	if (!XactReadOnly)
 		with_spi(spi_offering, item);
 
-	lower = asc_tolower(item, strlen(item));
 	if (strstr(lower, "milk"))
 	{
 		appease(15);
