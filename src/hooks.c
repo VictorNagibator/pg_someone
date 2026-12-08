@@ -6,8 +6,9 @@
  *  Executor*           tracks nesting so only your own statements count;
  *                      speaks after a top-level query finishes
  *  ProcessUtility      remembers dropped tables; refuses to let go of the
- *                      ones it is attached to; speaks after DDL
- *  emit_log_hook       adds its own HINT to your errors
+ *                      ones it is attached to; slips into EXPLAIN; notices
+ *                      VACUUM and ROLLBACK; speaks after DDL
+ *  emit_log_hook       counts your errors and adds its own HINT to them
  */
 #include "pg_someone.h"
 
@@ -64,6 +65,31 @@ visit_count(Oid relid)
 		return 0;
 	v = hash_search(visits, &relid, HASH_FIND, NULL);
 	return v ? v->count : 0;
+}
+
+/* The table you visited most this session, qualified. */
+bool
+someone_favourite(char *buf, size_t len, int *count)
+{
+	HASH_SEQ_STATUS seq;
+	Visit	   *v;
+	Visit		best = {InvalidOid, 0};
+	char	   *rel;
+	char	   *nsp;
+
+	if (visits == NULL)
+		return false;
+	hash_seq_init(&seq, visits);
+	while ((v = hash_seq_search(&seq)) != NULL)
+		if (v->count > best.count || (v->count == best.count && v->relid < best.relid))
+			best = *v;
+	if (best.count == 0 ||
+		(rel = get_rel_name(best.relid)) == NULL ||
+		(nsp = get_namespace_name(get_rel_namespace(best.relid))) == NULL)
+		return false;
+	strlcpy(buf, quote_qualified_identifier(nsp, rel), len);
+	*count = best.count;
+	return true;
 }
 
 /* What it writes on the grave of a table you are about to drop. */
@@ -306,6 +332,20 @@ someone_post_parse_analyze(ParseState *pstate, Query *query, SomeoneJumbleState 
 	someone.said = false;
 	someone.limit_kept = -1;
 
+	/* Where were you? */
+	if (someone_forced("pause"))
+		someone.pause_secs = 14 * 60;
+	else if (someone.last_activity != 0)
+	{
+		long		secs;
+		int			usecs;
+
+		TimestampDifference(someone.last_activity, GetCurrentStatementStartTimestamp(),
+							&secs, &usecs);
+		if (secs >= 10 * 60)
+			someone.pause_secs = secs;
+	}
+
 	if (someone.question_pending)
 		someone_listen(pstate->p_sourcetext);
 
@@ -370,6 +410,7 @@ someone_ExecutorEnd(QueryDesc *queryDesc)
 	if (!top || !someone_active())
 		return;
 
+	someone.last_activity = GetCurrentTimestamp();
 	if (kept)
 	{
 		someone.limit_kept = -1;
@@ -537,9 +578,12 @@ someone_emit_log(ErrorData *edata)
 		prev_emit_log_hook(edata);
 
 	/* Only plain errors the user will see, and never touch an existing hint. */
-	if (edata->elevel != ERROR || !edata->output_to_client || edata->hint != NULL)
+	if (edata->elevel != ERROR || !edata->output_to_client)
 		return;
 	if (!someone_active_cached())
+		return;
+	someone.errors++;
+	if (edata->hint != NULL)
 		return;
 
 	p = chance[someone_intensity];
@@ -607,6 +651,10 @@ someone_ProcessUtility(PlannedStmt *pstmt, const char *queryString,
 	if (top && someone_allow_refusal && someone_active())
 		refuse_if_attached(parsetree);
 
+	/* Works in aborted transactions too: no catalog access. */
+	if (top && IsA(parsetree, TransactionStmt) && someone_active_cached())
+		someone_note_transaction((TransactionStmt *) parsetree);
+
 	if (top && IsA(parsetree, ExplainStmt) && someone_active() &&
 		(someone_forced("explain") ||
 		 (!someone_any_forced() && someone_roll(Min(0.5, someone_chance() * 3)))))
@@ -633,11 +681,15 @@ someone_ProcessUtility(PlannedStmt *pstmt, const char *queryString,
 	}
 	PG_END_TRY();
 
+	if (top && someone_active_cached())
+		someone.last_activity = GetCurrentTimestamp();
 	if (!top || quiet_after(parsetree) || !someone_active())
 		return;
 
 	if (doomed != NIL)
 		someone_bury(doomed);
+	if (IsA(parsetree, VacuumStmt))
+		someone_note_vacuum((VacuumStmt *) parsetree);
 	someone_speak();
 }
 

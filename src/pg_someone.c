@@ -11,6 +11,7 @@
 #include "miscadmin.h"
 #include "pgtime.h"
 #include "storage/proc.h"
+#include "utils/datetime.h"
 #include "utils/guc.h"
 
 #ifdef PG_MODULE_MAGIC_EXT
@@ -29,6 +30,7 @@ bool		someone_allow_refusal = false;
 bool		someone_phantom = true;
 char	   *someone_phantom_database = NULL;
 bool		someone_phantom_log = true;
+char	   *someone_debug_date = NULL;
 
 SomeoneSession someone;
 SomeoneRng	someone_rng;
@@ -66,6 +68,25 @@ clock_check(char **newval, void **extra, GucSource source)
 		h < 0 || h > 23 || m < 0 || m > 59)
 	{
 		GUC_check_errdetail("Expected HH:MM.");
+		return false;
+	}
+	return true;
+}
+
+static bool
+date_check(char **newval, void **extra, GucSource source)
+{
+	int			y,
+				m,
+				d;
+	char		tail;
+
+	if (*newval == NULL || (*newval)[0] == '\0')
+		return true;
+	if (sscanf(*newval, "%d-%d-%d%c", &y, &m, &d, &tail) != 3 ||
+		y < 1 || y > 9999 || m < 1 || m > 12 || d < 1 || d > day_tab[isleap(y)][m - 1])
+	{
+		GUC_check_errdetail("Expected YYYY-MM-DD.");
 		return false;
 	}
 	return true;
@@ -154,10 +175,20 @@ _PG_init(void)
 							 PGC_SIGHUP, 0,
 							 NULL, NULL, NULL);
 
+	DefineCustomStringVariable("someone.debug_date",
+							   "Pretend today is YYYY-MM-DD (testing).",
+							   NULL,
+							   &someone_debug_date,
+							   "",
+							   PGC_SUSET, GUC_NO_SHOW_ALL,
+							   date_check, NULL, NULL);
+
 	MarkGUCPrefixReserved("someone");
 
 	memset(&someone, 0, sizeof(someone));
 	someone.limit_kept = -1;
+	someone.return_secs = -1;
+	someone.others = -1;
 	reseed();
 
 	someone_install_hooks();
@@ -177,10 +208,22 @@ _PG_init(void)
 static LocalTransactionId checked_lxid = InvalidLocalTransactionId;
 static bool installed = false;
 
+/* After someone.goodbye() it stays away until gone_until. */
+bool
+someone_gone(void)
+{
+	if (someone.gone_until == 0)
+		return false;
+	if (someone.gone_until > GetCurrentTimestamp())
+		return true;
+	someone.gone_until = 0;		/* it's back; was_gone says so once */
+	return false;
+}
+
 static bool
 someone_allowed_here(void)
 {
-	if (someone_intensity <= 0 || someone_busy)
+	if (someone_intensity <= 0 || someone_busy || someone_gone())
 		return false;
 	if (MyBackendType != B_BACKEND || IsParallelWorker() || IsBinaryUpgrade)
 		return false;
@@ -269,6 +312,31 @@ someone_clock(int *hour, int *minute)
 		*hour = *minute = 12;
 }
 
+/* Today's date (and weekday, 0 = Sunday), or someone.debug_date. */
+void
+someone_today(int *year, int *month, int *day, int *wday)
+{
+	struct pg_tm tm;
+	fsec_t		fsec;
+	int			tz;
+
+	if (someone_debug_date && someone_debug_date[0] &&
+		sscanf(someone_debug_date, "%d-%d-%d", year, month, day) == 3)
+		;
+	else if (timestamp2tm(GetCurrentTimestamp(), &tz, &tm, &fsec, NULL, NULL) == 0)
+	{
+		*year = tm.tm_year;
+		*month = tm.tm_mon;
+		*day = tm.tm_mday;
+	}
+	else
+	{
+		*year = 2000;
+		*month = *day = 1;
+	}
+	*wday = j2day(date2j(*year, *month, *day));
+}
+
 /*
  * Probability of saying something unprompted after the current statement.
  * Silent at first, grows with the session, much worse at night.
@@ -293,6 +361,17 @@ someone_chance(void)
 		p *= 3.0;
 	else if (h < 5)
 		p *= 2.0;
+
+	{
+		int			y,
+					mo,
+					d,
+					wd;
+
+		someone_today(&y, &mo, &d, &wd);
+		if ((wd == 5 && d == 13) || (mo == 10 && d == 31))
+			p *= 2.0;
+	}
 
 	if (someone.appeased_until > GetCurrentTimestamp())
 		p *= 0.1;

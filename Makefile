@@ -6,6 +6,7 @@ OBJS = \
 	src/voice.o \
 	src/memory.o \
 	src/phantom.o \
+	src/presence.o \
 	src/explain.o
 
 EXTENSION = pg_someone

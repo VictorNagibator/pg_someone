@@ -7,6 +7,8 @@
 #include "postgres.h"
 
 #include "compat.h"
+#include "lib/stringinfo.h"
+#include "nodes/parsenodes.h"
 #include "nodes/pg_list.h"
 #include "tcop/dest.h"
 #include "utils/timestamp.h"
@@ -26,6 +28,7 @@ extern bool someone_allow_refusal;
 extern bool someone_phantom;
 extern char *someone_phantom_database;
 extern bool someone_phantom_log;
+extern char *someone_debug_date;
 
 typedef enum AnswerState
 {
@@ -57,6 +60,26 @@ typedef struct SomeoneSession
 	int			apologies;
 	bool		saw_333;
 	bool		permit_drop;	/* forgiven: the next refused DROP may pass */
+
+	/* presence: what it keeps track of between statements and sessions */
+	bool		started;		/* session-start memory loaded */
+	TimestampTz last_activity;	/* end of the last top-level statement */
+	int64		pause_secs;		/* pending: you were away this long */
+	int64		return_secs;	/* pending: since your last session; -1 none */
+	bool		first_meeting;	/* pending: it has never seen you before */
+	TimestampTz first_seen;		/* your first session ever, 0 if unknown */
+	TimestampTz last_flush;		/* last write to someone.sightings */
+	int64		errors;
+	int64		rollbacks;
+	int			rollback_streak;	/* ROLLBACKs since the last COMMIT */
+	bool		mind_pending;
+	int			others;			/* other client sessions, -1 unknown */
+	TimestampTz last_company_check;
+	int			company_change; /* pending: +1 someone came, -1 left */
+	bool		saw_date;
+	bool		diary_done;
+	TimestampTz gone_until;		/* someone.goodbye() */
+	bool		was_gone;
 } SomeoneSession;
 
 /* splitmix64: small, fast, and the same on every PostgreSQL version. */
@@ -107,6 +130,8 @@ extern bool someone_roll(double p);
 extern bool someone_forced(const char *what);
 extern bool someone_any_forced(void);
 extern void someone_clock(int *hour, int *minute);
+extern void someone_today(int *year, int *month, int *day, int *wday);
+extern bool someone_gone(void);
 extern Oid	someone_schema_oid(void);
 
 /* voice.c */
@@ -118,6 +143,7 @@ extern const char *someone_pick(const char *const *lines, int n);
 
 /* hooks.c */
 extern void someone_install_hooks(void);
+extern bool someone_favourite(char *buf, size_t len, int *visits);
 extern char *someone_epitaph(Oid relid);
 
 /* explain.c */
@@ -128,6 +154,12 @@ extern void someone_listen(const char *source);
 extern void someone_speak(void);
 extern void someone_bury(List *names);
 extern bool someone_cares_about(const char *qualname);
+extern void someone_format_age(StringInfo buf, int64 secs);
+
+typedef void (*someone_spi_fn) (void *arg);
+extern bool someone_with_spi(someone_spi_fn fn, void *arg);
+extern char *someone_spi_value(uint64 row, int col);
+
 /* Doomed table, as remembered in someone.graves. */
 typedef struct SomeoneGrave
 {
@@ -135,6 +167,13 @@ typedef struct SomeoneGrave
 	char	   *epitaph;
 } SomeoneGrave;
 
+/* presence.c */
+extern void someone_arrive(void);
+extern bool someone_events(void);
+extern bool someone_try_diary(void);
+extern void someone_note_vacuum(VacuumStmt *stmt);
+extern void someone_note_transaction(TransactionStmt *stmt);
+extern void someone_come_back(void);
 
 /* phantom.c */
 extern void someone_phantom_register(void);
