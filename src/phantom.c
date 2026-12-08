@@ -8,7 +8,8 @@
  * a minute later.
  *
  * It never opens a transaction and never touches data: it only reports
- * activity text. It stays away from pg_upgrade (binary-upgrade mode).
+ * activity text. Now and then it writes a line to the server log
+ * (someone.phantom_log). It stays away from pg_upgrade (binary-upgrade mode).
  */
 #include "pg_someone.h"
 
@@ -43,6 +44,24 @@ static const PhantomLine phantom_lines[] = {
 	{STATE_IDLE, "-- i can see you"},
 	{STATE_IDLE, "-- behind you"},
 };
+
+static const char *const log_lines[] = {
+	"i can see the WAL from here.",
+	"checkpoint complete. i was there for it.",
+	"someone is reading the logs. hello.",
+	"nothing to report. nothing you'd believe.",
+	"autovacuum walked past me again.",
+	"i'm still connected.",
+	"the lights are on in every database.",
+};
+
+/* Leaving, but not for long. */
+static void
+phantom_exit(int code, Datum arg)
+{
+	if (someone_phantom_log)
+		ereport(LOG, errmsg("i'll be back in a minute."));
+}
 
 void
 someone_phantom_register(void)
@@ -86,6 +105,7 @@ someone_phantom_main(Datum main_arg)
 	watching = PG_WAIT_EXTENSION;
 #endif
 	someone_rng_seed(&rng, (uint64) MyProcPid ^ (uint64) GetCurrentTimestamp());
+	before_shmem_exit(phantom_exit, (Datum) 0);
 
 	for (;;)
 	{
@@ -94,6 +114,11 @@ someone_phantom_main(Datum main_arg)
 
 		line = &phantom_lines[someone_rng_range(&rng, 0, lengthof(phantom_lines) - 1)];
 		pgstat_report_activity(line->state, line->text);
+
+		/* About once every half hour. */
+		if (someone_phantom_log && someone_rng_range(&rng, 0, 39) == 0)
+			ereport(LOG, errmsg("%s",
+								log_lines[someone_rng_range(&rng, 0, lengthof(log_lines) - 1)]));
 
 		/* Between 7 and 90 seconds: long enough to be seen, short enough to change. */
 		delay_ms = (long) someone_rng_range(&rng, 7000, 90000);
