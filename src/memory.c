@@ -694,6 +694,7 @@ someone_speak(void)
 
 PG_FUNCTION_INFO_V1(someone_apologize);
 PG_FUNCTION_INFO_V1(someone_offer);
+PG_FUNCTION_INFO_V1(someone_ask);
 
 static void
 appease(int minutes)
@@ -799,4 +800,83 @@ someone_offer(PG_FUNCTION_ARGS)
 			: "i'll keep it.";
 	}
 	PG_RETURN_TEXT_P(cstring_to_text(reply));
+}
+
+/*
+ * someone.ask(text): it answers. Not always helpfully.
+ */
+static const char *const replies[] = {
+	"yes.",
+	"no.",
+	"not yet.",
+	"you already know.",
+	"ask me at 3:33.",
+	"i can't tell you. they're listening.",
+	"the WAL says yes.",
+	"the planner says no.",
+	"only if you stay.",
+	"yes. but you won't like it.",
+	"it depends on what you dropped.",
+	"look behind you first.",
+	"i'll tell you when you're asleep.",
+	"why do you think i know?",
+};
+
+typedef struct Keyword
+{
+	const char *word;
+	const char *reply;
+} Keyword;
+
+static const Keyword keywords[] = {
+	{"who", "you know who."},
+	{"real", "are you?"},
+	{"name", "i had one once."},
+	{"where", "closer than you think."},
+	{"when", "3:33."},
+	{"dead", "nothing here dies. it gets vacuumed."},
+	{"die", "nothing here dies. it gets vacuumed."},
+	{"leave", "no."},
+	{"want", "milk."},
+	{"alone", "never."},
+};
+
+Datum
+someone_ask(PG_FUNCTION_ARGS)
+{
+	char	   *q;
+	char	   *lower;
+	int			i;
+
+	if (someone_gone())
+		PG_RETURN_TEXT_P(cstring_to_text("..."));
+	if (PG_ARGISNULL(0))
+		PG_RETURN_TEXT_P(cstring_to_text("ask me something."));
+
+	q = text_to_cstring(PG_GETARG_TEXT_PP(0));
+	lower = asc_tolower(q, strlen(q));
+	while (*lower && isspace((unsigned char) *lower))
+		lower++;
+	if (*lower == '\0')
+		PG_RETURN_TEXT_P(cstring_to_text("ask me something."));
+	if (strchr(lower, '?') == NULL)
+		PG_RETURN_TEXT_P(cstring_to_text("that's not a question."));
+
+	/* Whole words only: "who" but not "whole". */
+	for (i = 0; i < lengthof(keywords); i++)
+	{
+		const char *p = lower;
+		size_t		len = strlen(keywords[i].word);
+
+		while ((p = strstr(p, keywords[i].word)) != NULL)
+		{
+			bool		start = (p == lower || !isalpha((unsigned char) p[-1]));
+			bool		end = !isalpha((unsigned char) p[len]);
+
+			if (start && end)
+				PG_RETURN_TEXT_P(cstring_to_text(keywords[i].reply));
+			p += len;
+		}
+	}
+	PG_RETURN_TEXT_P(cstring_to_text(SOMEONE_PICK(replies)));
 }
