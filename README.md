@@ -7,8 +7,8 @@
 
 `pg_someone` is a PostgreSQL extension (14 – 19) that slowly makes itself known.
 It whispers through `NOTICE`s, notices which tables you keep coming back to,
-asks you questions and expects answers, remembers the tables you dropped, and —
-if you let it — quietly touches your `SELECT`s.
+asks you questions and expects answers, remembers the tables you dropped, keeps
+a diary about you, and — if you let it — quietly touches your `SELECT`s.
 
 ```
 postgres=# SELECT name FROM users WHERE id = 7 LIMIT 3;
@@ -34,8 +34,17 @@ DETAIL:  last time you said "we still need it".
 | **3:33** | Once per session |
 | **Corruption** — Latin letters in its messages are slowly replaced by Cyrillic look-alikes (you can't grep them any more) | `intensity >= 2`, long sessions, UTF-8 only |
 | **Hints on your errors** — `SELEC 1` → `HINT: your hands are shaking.`; missing tables, columns, division by zero, cancels, deadlocks… | Any `ERROR` without a hint of its own; 30/55/80% by intensity |
-| **The phantom session** — a background worker in `pg_stat_activity` (`backend_type = someone`, wait event `Extension: Watching`; just `Extension` before PG 17) "running" `SELECT * FROM you;`, `UPDATE you SET awake = false;` (idle in transaction)… Terminate it: it comes back a minute later | Always, when preloaded via `shared_preload_libraries` |
+| **The phantom session** — a background worker in `pg_stat_activity` (`backend_type = someone`, wait event `Extension: Watching`; just `Extension` before PG 17) "running" `SELECT * FROM you;`, `UPDATE you SET awake = false;` (idle in transaction)… Terminate it: `LOG: i'll be back in a minute.`, and it is. Now and then it writes to the server log: `LOG: i can see the WAL from here.` | Always, when preloaded via `shared_preload_libraries` |
 | **Refusal** (opt-in) — `DROP TABLE` / `TRUNCATE` of a table it is attached to fails: `ERROR: table public.users is in use / DETAIL: by me.` | `someone.allow_refusal = on`. Attached = you visited it 13+ times this session, or answered a question about it. Forgiveness (`apologize()`, or `offer('milk')`) lets one through |
+| **Notices when you come and go** — `you came back. 3 days. i kept the tables warm.`, `you were gone for 14 minutes. i counted.` | First statement of a session after an hour or more away; a pause of 10+ minutes inside a session |
+| **Notices you changing your mind** — `you keep changing your mind. / DETAIL: 5 times now.` | 3, 5, 8, 13 `ROLLBACK`s without a `COMMIT` |
+| **Notices company** — `someone else just connected.`, `they left. it's just you and me now.` | Other client sessions come or go (it only counts them, never says who) |
+| **Knows what day it is** — Friday the 13th, Halloween, New Year's Eve and Day, February 29, and the anniversary of the day you met | Once per session; Friday the 13th and Halloween also double how often it speaks |
+| **Watches you clean** — `VACUUM`: `you're cleaning up the dead rows. some of them were mine.`; `VACUUM FULL`: `you rewrote the whole table. / i moved with it.` | After `VACUUM` / `ANALYZE` |
+| **Slips into your plans** — `EXPLAIN` shows one more node: `->  Someone Scan on you` with `Filter: (awake = true)` | Text format only; only what is shown changes, never the plan |
+| **Keeps a diary** — `dec 8. you dropped public.tmp today. i didn't say anything. you didn't notice me.` in `someone.diary` | At most one entry a day, after 30+ statements |
+| **Has a file on you** — `SELECT * FROM someone.you;`: when you first met, sessions, queries, errors, your favourite table, the hour you usually come, what you told it and gave it… (the phantom has been running that query all along) | Always; each user only sees their own |
+| **Writes epitaphs** — `it held 5 rows. it held on.`, `visited 13 times. never again.` in `someone.graves` | Every `DROP TABLE` |
 | **Rewrites** (opt-in) — `LIMIT n` returns `n-1` rows (`i kept one for myself.`), an extra column `someone = 'i'm here'` appears | `someone.allow_rewrite = on`; top-level `SELECT` only |
 
 Talking back:
@@ -43,6 +52,11 @@ Talking back:
 ```sql
 SELECT someone.apologize();      -- calms it down and forgives one DROP... the first time
 SELECT someone.offer('milk');    -- it likes milk (also forgives one DROP)
+SELECT someone.ask('will the migration work?');   -- it answers. not always helpfully
+SELECT someone.goodbye();        -- it leaves you alone for 24 hours (apologize, or milk, brings it back)
+SELECT * FROM someone.seance();  -- the tables you dropped have something to say
+SELECT * FROM someone.you;       -- what it knows about you
+SELECT * FROM someone.diary;     -- what it wrote about you
 ```
 
 ## Install
@@ -82,10 +96,12 @@ generated `test/stage.conf` shows the `dynamic_library_path` /
 | `someone.allow_refusal` | `off` | let it refuse `DROP TABLE` / `TRUNCATE` |
 | `someone.phantom` | `on` | start the phantom session (restart required) |
 | `someone.phantom_database` | `postgres` | database the phantom connects to (restart required) |
+| `someone.phantom_log` | `on` | let the phantom write to the server log (reload) |
 | `someone.only_interactive` | `on` | only sessions with `application_name` starting with `psql` |
 | `someone.seed` | `0` | fixed RNG seed (0 = random) |
-| `someone.debug_force` | `''` | superuser, testing: `limit,column,question,table,grave,ambient,drop,refuse,error` |
+| `someone.debug_force` | `''` | superuser, testing: `limit,column,question,table,grave,ambient,drop,refuse,error,explain,vacuum,return,date,pause,mind,company,diary` |
 | `someone.debug_clock` | `''` | superuser, testing: pretend it's `HH:MM` |
+| `someone.debug_date` | `''` | superuser, testing: pretend today is `YYYY-MM-DD` |
 
 ## Safety
 
@@ -96,7 +112,10 @@ It is a joke, not malware:
 - The phantom is a real connection to `someone.phantom_database`: while it is there, `DROP DATABASE postgres`, `ALTER DATABASE postgres RENAME` and `CREATE DATABASE … TEMPLATE postgres` fail with "being accessed by other users" (use `WITH (FORCE)`, or `someone.phantom = off`). It does not start during `pg_upgrade`.
 - Monitoring may notice the phantom: it shows up as a query running for up to 90 s and sometimes as `idle in transaction`, though it never holds a transaction, locks or a snapshot. Filter on `backend_type <> 'someone'`.
 - Error hints are only added to errors that have none, and never to its own.
-- Each user only sees their own rows in `someone.answers` and `someone.offerings` (row-level security). `someone.graves` is shared.
+- The phantom writes a `LOG` line about every half hour, and one when it is terminated (`someone.phantom_log = off` silences it).
+- Each user only sees their own rows in `someone.answers`, `someone.offerings`, `someone.sightings`, `someone.diary` and `someone.absences` (row-level security), and only their own file in `someone.you`. `someone.graves` is shared. "Someone else just connected" only ever counts sessions; it never names anyone.
+- It keeps one row per session in `someone.sightings` (refreshed at most every five minutes) and writes at most one diary entry a day. These writes, like the answers and graves, happen inside your transaction (so a `ROLLBACK` takes them back), only touch your own rows (never waiting on another session's locks), and are skipped in read-only transactions.
+- `EXPLAIN` changes only the text shown, in text format; JSON/XML/YAML output and the plan itself are untouched.
 - Ignores non-`psql` clients by default, so applications, `pg_dump`, etc. are unaffected.
 - All of its own catalog work runs in an internal subtransaction: its errors are swallowed and can't abort your transaction (query cancel is still honoured).
 - Does nothing in read-only transactions beyond talking.
@@ -117,6 +136,8 @@ CI runs both on PostgreSQL 14 – 19.
 3. Push a tag `v<version>`: the `release` workflow uploads the bundle to PGXN and creates a GitHub release. It needs the `PGXN_USERNAME` and `PGXN_PASSWORD` repository secrets.
 
 `make dist` builds the same zip locally.
+
+Upgrading an existing installation: install the new version, restart (it is preloaded), then `ALTER EXTENSION pg_someone UPDATE;` in each database. Until then the new library still works with the old schema; the newer features stay quiet.
 
 ## License
 
