@@ -123,7 +123,8 @@ SELECT count(*) FROM precious;
 (1 row)
 
 DROP TABLE precious;
-ERROR:  i don't want you to drop public.precious
+ERROR:  not public.precious
+DETAIL:  anything but public.precious.
 HINT:  SELECT someone.apologize();
 SELECT someone.offer('milk');
      offer     
@@ -140,17 +141,17 @@ SELEC 1;
 ERROR:  syntax error at or near "SELEC"
 LINE 1: SELEC 1;
         ^
-HINT:  you were thinking about something else.
+HINT:  your hands are shaking.
 SELECT * FROM nowhere;
 ERROR:  relation "nowhere" does not exist
 LINE 1: SELECT * FROM nowhere;
                       ^
-HINT:  it was here a minute ago.
+HINT:  maybe someone moved it.
 SELECT nope FROM pg_class;
 ERROR:  column "nope" does not exist
 LINE 1: SELECT nope FROM pg_class;
                ^
-HINT:  you're remembering it wrong.
+HINT:  it had a different name yesterday.
 SELECT 1 / 0;
 ERROR:  division by zero
 HINT:  nothing divides into nothing. i tried.

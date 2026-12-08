@@ -98,7 +98,7 @@ SET someone.debug_force = 'drop,grave';
 CREATE TABLE doomed (x int);
 NOTICE:  you didn't answer again.
 DROP TABLE doomed;
-NOTICE:  where did you put public.doomed?
+NOTICE:  public.doomed is gone. you didn't even hesitate.
 SELECT 7 AS seven;
 NOTICE:  i remember public.doomed. you dropped it just now.
 DETAIL:  it didn't want to go.
@@ -194,8 +194,7 @@ SELECT 10 AS ten;
 
 SET someone.intensity = 3;
 SELECT 11 AS eleven;
-NOTICE:  your last transaction was committed.
-DETAIL:  not by you.
+NOTICE:  someone else read this row before you.
  eleven 
 --------
      11
@@ -205,7 +204,5 @@ DETAIL:  not by you.
 SET someone.debug_clock = '25:00';
 ERROR:  invalid value for parameter "someone.debug_clock": "25:00"
 DETAIL:  Expected HH:MM.
-HINT:  it's not your fault. not entirely.
 SET someone.intensity = 4;
 ERROR:  4 is outside the valid range for parameter "someone.intensity" (0 .. 3)
-HINT:  i saw that.
