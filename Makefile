@@ -5,7 +5,8 @@ OBJS = \
 	src/hooks.o \
 	src/voice.o \
 	src/memory.o \
-	src/phantom.o
+	src/phantom.o \
+	src/explain.o
 
 EXTENSION = pg_someone
 DATA = $(wildcard sql/pg_someone--*.sql)
